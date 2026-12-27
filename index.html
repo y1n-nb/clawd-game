@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CLAWD: You're Absolutely Right!</title>
+<style>
+  :root {
+    --clawd: #d77757; --clawd-hi: #f0a07e; --ink: #1f1e1d; --slate: #141413;
+    --ivory: #faf9f5; --muted: #8a8780; --green: #8fcf6a; --red: #ff5a4e;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Microsoft YaHei UI", "Microsoft YaHei", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0908; color: var(--ivory); font-family: var(--mono); user-select: none; }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; font-size: 13px; }
+  .panel { background: rgba(20,20,19,.72); border: 1px solid rgba(215,119,87,.35); padding: 8px 12px; }
+  #hud-usage { position: absolute; left: 16px; top: 16px; width: 250px; }
+  #hud-context { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 420px; text-align: center; }
+  #hud-stats { position: absolute; right: 16px; top: 16px; text-align: right; line-height: 1.6; }
+  .label { color: var(--muted); font-size: 11px; letter-spacing: .04em; }
+  .bar { height: 8px; background: #2a2826; margin-top: 6px; position: relative; overflow: hidden; }
+  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: var(--clawd); transition: width .15s; }
+  #usage-fill { background: linear-gradient(90deg, #8fcf6a, #e0b84c 60%, #ff5a4e); }
+  #usage-pct { float: right; }
+  #ctx-fill { background: var(--ivory); }
+  #ctx-level { color: var(--clawd); }
+  #hud-stats b { color: var(--clawd); font-weight: 600; }
+
+  #hud-boss { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); width: 560px; text-align: center; }
+  #boss-name { color: var(--red); font-weight: 700; letter-spacing: .12em; font-size: 15px; text-shadow: 0 0 12px rgba(255,90,78,.6); }
+  #boss-fill { background: linear-gradient(90deg, #ff5a4e, #ffb14e); }
+
+  #hud-ultra { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: 320px; text-align: center; }
+  #ultra-fill { background: linear-gradient(90deg, #ff5a4e, #ffb14e, #f4e04d, #8fcf6a, #4ec9ff, #9b7fd4, #ff5ab4); background-size: 200% 100%; }
+  #hud-ultra.ready #ultra-label { animation: rainbowText 1s linear infinite; font-weight: 700; }
+  #hud-ultra.ready .bar { box-shadow: 0 0 16px rgba(255,200,120,.8); }
+
+  #status { position: absolute; left: 16px; bottom: 16px; font-size: 14px; }
+  #status .glyph { color: var(--clawd); display: inline-block; width: 1.2em; }
+  #status .verb { background: linear-gradient(90deg, var(--clawd) 0%, var(--clawd) 35%, #ffd2bf 50%, var(--clawd) 65%, var(--clawd) 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2s linear infinite; }
+  #status .meta { color: var(--muted); }
+  #modeline { position: absolute; right: 16px; bottom: 16px; font-size: 13px; color: var(--muted); }
+  #modeline.yolo { color: var(--red); font-weight: 700; animation: blink .5s steps(2) infinite; }
+  #modeline.ultra { animation: rainbowText 1s linear infinite; font-weight: 700; }
+
+  #toasts { position: absolute; left: 16px; top: 110px; width: 360px; font-size: 12px; }
+  .toast { margin-bottom: 6px; animation: toastIn .25s ease-out, toastOut .5s ease-in 3.2s forwards; }
+  .toast .dot { color: var(--green); }
+  .toast .sub { color: var(--muted); padding-left: 14px; }
+
+  #announce { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: 54px; font-weight: 800; letter-spacing: .01em; pointer-events: none; }
+  #announce .a { display: inline-block; color: var(--ivory); text-shadow: 0 0 18px rgba(215,119,87,.9), 0 4px 0 var(--clawd), 0 8px 0 #7a3a24; animation: pop 1.6s cubic-bezier(.2,1.6,.4,1) forwards; }
+  #announce .a.rainbow { animation: pop 1.6s cubic-bezier(.2,1.6,.4,1) forwards, rainbowText .6s linear infinite; text-shadow: 0 0 22px rgba(255,255,255,.8); }
+  #announce .sub { display: block; font-size: 18px; color: var(--muted); font-weight: 400; margin-top: 10px; animation: fadeUp 1.6s ease forwards; }
+
+  #bubble { position: absolute; transform: translate(-50%, -100%); background: var(--ivory); color: var(--ink); padding: 6px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--clawd); }
+  #bubble::after { content: ""; position: absolute; left: 50%; bottom: -8px; border: 6px solid transparent; border-top-color: var(--ink); transform: translateX(-50%); }
+
+  #flash { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; mix-blend-mode: screen; }
+
+  /* ---------- Screens ---------- */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .term { background: rgba(20,20,19,.92); border: 1px solid var(--clawd); padding: 18px 22px; min-width: 560px; max-width: 760px; box-shadow: 0 0 0 1px #000, 0 20px 80px rgba(0,0,0,.6), 0 0 60px rgba(215,119,87,.18); }
+  .term h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  .term .o { color: var(--clawd); }
+  .term .m { color: var(--muted); }
+  .term .g { color: var(--green); }
+  .term .r { color: var(--red); }
+  .kbd { display: inline-block; border: 1px solid #555; border-bottom-width: 3px; padding: 0 6px; margin: 0 2px; color: var(--ivory); font-size: 12px; }
+
+  #title { flex-direction: column; justify-content: flex-end; padding-bottom: 7vh; pointer-events: none; }
+  #title .term { pointer-events: auto; }
+  #title-logo { position: absolute; top: 7vh; left: 0; right: 0; text-align: center; }
+  #title-logo .big { font-size: 74px; font-weight: 900; letter-spacing: .06em; color: var(--clawd); text-shadow: 0 6px 0 #7a3a24, 0 0 40px rgba(215,119,87,.55); }
+  #title-logo .yar { font-size: 26px; font-weight: 700; margin-top: 4px; animation: rainbowText 2.4s linear infinite; }
+  #prompt-line { margin: 12px 0 10px; font-size: 15px; }
+  #prompt-line .cursor { display: inline-block; width: 9px; height: 17px; background: var(--ivory); vertical-align: -3px; animation: blink 1s steps(2) infinite; }
+  #tip { margin-top: 10px; color: var(--muted); font-size: 12px; min-height: 1.4em; }
+  .controls { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; margin-top: 8px; }
+  .start-hint { margin-top: 14px; font-size: 15px; }
+  .start-hint b { color: var(--clawd); animation: blink 1.2s steps(2) infinite; }
+
+  #levelup .term, #pause .term, #gameover .term { pointer-events: auto; }
+  .perm-head { border-bottom: 1px dashed #444; padding-bottom: 10px; margin-bottom: 10px; }
+  .opt { padding: 8px 10px; margin: 4px 0; cursor: pointer; border: 1px solid transparent; }
+  .opt .tool { color: var(--clawd); font-weight: 600; }
+  .opt .desc { color: var(--muted); font-size: 12px; padding-left: 26px; margin-top: 2px; }
+  .opt.sel, .opt:hover { border-color: rgba(215,119,87,.6); background: rgba(215,119,87,.1); }
+  .opt .arrow { display: inline-block; width: 18px; color: var(--clawd); visibility: hidden; }
+  .opt.sel .arrow { visibility: visible; }
+  .btn { display: inline-block; margin-top: 14px; padding: 8px 14px; border: 1px solid var(--clawd); color: var(--clawd); cursor: pointer; }
+  .btn:hover { background: var(--clawd); color: var(--ink); }
+  .stats-grid { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 30px; margin: 12px 0; }
+
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+  @keyframes rainbowText { from { color: hsl(0 90% 65%); } 16% { color: hsl(40 95% 62%); } 33% { color: hsl(60 90% 60%); } 50% { color: hsl(130 70% 60%); } 66% { color: hsl(200 90% 65%); } 83% { color: hsl(275 80% 70%); } to { color: hsl(360 90% 65%); } }
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes pop { 0% { transform: scale(.2) rotate(-6deg); opacity: 0; } 12% { transform: scale(1.18) rotate(2deg); opacity: 1; } 22% { transform: scale(1) rotate(0); } 80% { opacity: 1; transform: scale(1) translateY(0); } 100% { opacity: 0; transform: scale(.96) translateY(-30px); } }
+  @keyframes fadeUp { 0%,15% { opacity: 0; transform: translateY(10px); } 30%,80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
+  @keyframes toastOut { to { opacity: 0; transform: translateY(-6px); } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div id="hud-usage" class="panel">
+    <span class="label">SESSION USAGE · 用量（=血量）</span><span id="usage-pct">0%</span>
+    <div class="bar"><i id="usage-fill"></i></div>
+  </div>
+  <div id="hud-context" class="panel">
+    <span class="label">Context left until auto-compact: <span id="ctx-pct">100%</span> · <span id="ctx-level">Lv 1</span></span>
+    <div class="bar"><i id="ctx-fill"></i></div>
+  </div>
+  <div id="hud-stats" class="panel">
+    <div><span class="label">BUGS FIXED</span> <b id="st-kills">0</b></div>
+    <div><span class="label">TIME</span> <b id="st-time">0:00</b></div>
+    <div><span class="label">COMBO</span> <b id="st-combo">0</b></div>
+  </div>
+  <div id="hud-boss" class="panel hidden">
+    <div id="boss-name">MERGE CONFLICT</div>
+    <div class="bar"><i id="boss-fill"></i></div>
+  </div>
+  <div id="toasts"></div>
+  <div id="hud-ultra">
+    <span class="label" id="ultra-label">ultrathink <span class="kbd">Q</span></span>
+    <div class="bar"><i id="ultra-fill"></i></div>
+  </div>
+  <div id="status"><span class="glyph" id="spin-glyph">✻</span> <span class="verb" id="spin-verb">Clauding…</span> <span class="meta" id="spin-meta">(0s · ↑ 0 tokens · esc to interrupt)</span></div>
+  <div id="modeline">? for shortcuts</div>
+  <div id="announce"></div>
+  <div id="bubble" class="hidden"></div>
+</div>
+
+<div id="title" class="screen">
+  <div id="title-logo">
+    <div class="big">CLAWD</div>
+    <div class="yar">You're absolutely right!</div>
+  </div>
+  <div class="term">
+    <h1><span class="o">✻</span> Welcome to <b>CLAWD</b> <span class="m">— a 3D bug-fixing roguelite</span></h1>
+    <div class="m">/help for help · cwd: ~/your-production-codebase</div>
+    <div id="prompt-line"><span class="o">&gt;</span> <span id="prompt-text"></span><span class="cursor"></span></div>
+    <div class="controls">
+      <span><span class="kbd">WASD</span><span class="kbd">↑↓←→</span></span><span>横着走（螃蟹本色），自动发射 ✻ 修 bug</span>
+      <span><span class="kbd">Space</span></span><span>螃蟹横冲（无敌闪避）</span>
+      <span><span class="kbd">Q</span></span><span>ultrathink 彩虹暴走（能量满时）</span>
+      <span><span class="kbd">Esc</span></span><span>esc to interrupt（暂停）</span>
+      <span><span class="kbd">M</span></span><span>静音</span>
+    </div>
+    <div class="m" style="margin-top:8px;font-size:12px">收集 token 填满上下文 → 自动 /compact 清屏 + 升级；被 bug 咬到会消耗用量，用量 100% = 今日额度用完</div>
+    <div id="tip"></div>
+    <div class="start-hint">按 <b>Enter</b> 开始修 bug <span class="m">(Do you want to proceed? ❯ 1. Yes)</span></div>
+  </div>
+</div>
+
+<div id="levelup" class="screen hidden">
+  <div class="term">
+    <div class="perm-head">
+      <h1><span class="g">✓</span> Conversation compacted <span class="m">(ctrl+o to see full summary)</span></h1>
+      <div class="m" id="lv-sub">Clawd molted! 还是一只 🦀，不是 🦞</div>
+    </div>
+    <div>Clawd wants to upgrade itself. <b>Do you want to proceed?</b></div>
+    <div id="lv-opts"></div>
+    <div class="m" style="font-size:12px;margin-top:8px">按 <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> 或 <span class="kbd">↑↓</span>+<span class="kbd">Enter</span> 选择</div>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="term">
+    <h1><span class="r">⎿</span> Interrupted by user</h1>
+    <div class="m" style="margin:6px 0 4px">What should Clawd do instead?</div>
+    <div class="m">按 <span class="kbd">Esc</span> 继续修 bug · <span class="kbd">M</span> 静音</div>
+  </div>
+</div>
+
+<div id="gameover" class="screen hidden">
+  <div class="term">
+    <h1 class="r">⎿ You've hit your usage limit · resets 4:30pm</h1>
+    <div class="m" id="go-quip">You're absolutely right! I should have dodged that.</div>
+    <div class="stats-grid" id="go-stats"></div>
+    <div class="btn" id="go-retry">/upgrade 到 Max 20x 再来一局 (Enter)</div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
